@@ -135,7 +135,12 @@ class SmartMeterCoordinator(DataUpdateCoordinator[dict]):
         }
 
         device_registry = dr.async_get(self.hass)
-        if device := device_registry.async_get_device(identifiers={(DOMAIN, self._zaehlpunktnummer)}):
+        if device := async_get_device_entry(
+            device_registry,
+            DOMAIN,
+            self._zaehlpunktnummer,
+            self.config_entry.entry_id,
+        ):
             try:
                 if active_device := await self._client.fetch_metering_point_device(
                     access_token, self._geschaeftspartner, self._zaehlpunktnummer
@@ -338,6 +343,21 @@ def _to_finite_float(value: object) -> float | None:
     # float() accepts "nan" and "inf"; neither is a usable energy value, and the
     # recorder and the TOTAL_INCREASING sensor would both take them as real data.
     return number if math.isfinite(number) else None
+
+
+def async_get_device_entry(
+    device_registry: dr.DeviceRegistry,
+    domain: str,
+    identifier: str,
+    config_entry_id: str,
+) -> dr.DeviceEntry | None:
+    """Compatibility helper: return a device entry for one identifier and config entry across HA versions."""
+    get_by_identifier = getattr(device_registry, "async_get_device_by_identifier", None)
+    if callable(get_by_identifier):
+        return get_by_identifier((domain, identifier), config_entry_id)
+
+    # Deprecated variant
+    return device_registry.async_get_device(identifiers={(domain, identifier)})
 
 
 def parse_meter_manufacturer(meter_id: str | None) -> str | None:
